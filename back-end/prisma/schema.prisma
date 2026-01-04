@@ -1,0 +1,139 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// -----------------------------
+// Supplier (Nhà cung cấp)
+// -----------------------------
+model Supplier {
+  id        Int             @id @default(autoincrement())
+  name      String
+  address   String?
+  taxCode   String?
+  phone     String?
+  orders    PurchaseOrder[]
+  createdAt DateTime        @default(now())
+}
+
+// -----------------------------
+// Product (Sản phẩm)
+// -----------------------------
+model Product {
+  id        Int      @id @default(autoincrement())
+  sku       String   @unique
+  name      String
+  barcode   String?  @unique
+  costPrice Decimal?
+  price     Decimal?
+  stock     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  orderItems     PurchaseOrderItem[]
+  sales          Sale[]
+  saleOrderItems SaleOrderItem[]
+}
+
+// -----------------------------
+// Purchase Order (Đơn nhập hàng)
+// -----------------------------
+model PurchaseOrder {
+  id         Int      @id @default(autoincrement())
+  supplierId Int
+  supplier   Supplier @relation(fields: [supplierId], references: [id])
+
+  poNumber   String? @unique // số hóa đơn
+  orderDate  DateTime // ngày hóa đơn
+  imageUrl   String? // ảnh OCR gốc
+  ocrId      Int? // liên kết lịch sử OCR
+  ocrHistory OCRHistory? @relation(fields: [ocrId], references: [id])
+
+  totalAmount Decimal
+  status      String              @default("completed") // trạng thái đơn nhập
+  items       PurchaseOrderItem[]
+  createdAt   DateTime            @default(now())
+}
+
+// -----------------------------
+// Purchase Order Item (Sản phẩm trong đơn nhập)
+// -----------------------------
+model PurchaseOrderItem {
+  id    Int           @id @default(autoincrement())
+  poId  Int
+  order PurchaseOrder @relation(fields: [poId], references: [id])
+
+  productId Int
+  product   Product @relation(fields: [productId], references: [id])
+
+  qty       Int
+  costPrice Decimal
+  lineTotal Decimal
+}
+
+// -----------------------------
+// Sale (Sản phẩm bán ra) 
+// Dashboard sẽ dùng table này để phân tích top-selling
+// -----------------------------
+model Sale {
+  id        Int     @id @default(autoincrement())
+  productId Int
+  product   Product @relation(fields: [productId], references: [id])
+
+  qty    Int
+  soldAt DateTime @default(now())
+}
+
+// -----------------------------
+// SaleOrder (Đơn bán hàng)
+// -----------------------------
+model SaleOrder {
+  id        Int      @id @default(autoincrement())
+  discount  Decimal? @default(0) // giảm giá của cả đơn
+  total     Decimal // tổng tiền thanh toán sau giảm giá
+  createdAt DateTime @default(now())
+
+  items SaleOrderItem[]
+}
+
+// -----------------------------
+// SaleOrderItem (Sản phẩm trong đơn bán hàng)
+// -----------------------------
+model SaleOrderItem {
+  id Int @id @default(autoincrement())
+
+  orderId Int
+  order   SaleOrder @relation(fields: [orderId], references: [id])
+
+  productId Int
+  product   Product @relation(fields: [productId], references: [id])
+
+  qty   Int
+  price Decimal // đơn giá bán tại thời điểm bán
+}
+
+// -----------------------------
+// OCR History (Lịch sử OCR hóa đơn)
+// -----------------------------
+model OCRHistory {
+  id        Int      @id @default(autoincrement())
+  imageUrl  String // ảnh gốc
+  rawText   String? // text OCR thô
+  jsonData  Json? // json danh sách sản phẩm OCR
+  status    String   @default("success")
+  createdAt DateTime @default(now())
+
+  // Một lịch sử OCR có thể chuyển thành một đơn nhập
+  purchaseOrders PurchaseOrder[]
+}
+
+model SystemConfig {
+  key       String   @id
+  value     String
+  type      String   // "number" | "string" | "boolean" | "json"
+  updatedAt DateTime @updatedAt
+}
